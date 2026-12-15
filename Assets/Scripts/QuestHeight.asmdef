@@ -1,0 +1,10 @@
+{
+  "name": "QuestHeight",
+  "rootNamespace": "QuestHeight",
+  "references": [ "Oculus.VR" ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "autoReferenced": true
+}
