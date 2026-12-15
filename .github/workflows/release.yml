@@ -1,0 +1,31 @@
+name: Release APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [first-working-build]
+    paths: [".github/workflows/release.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create prerelease with the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=v0.1.0-untested
+          APK=releases/QuestHeight-v0.1.0-untested.apk
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "v0.1.0 (untested on headset)" \
+              --notes "First working Quest 3 build. Debug-signed APK, not yet tested on a headset. Sideload with adb install, SideQuest, or the headset's APK installer."
+          fi
