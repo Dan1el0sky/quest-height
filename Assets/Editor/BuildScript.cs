@@ -26,11 +26,12 @@ namespace QuestHeight.Editor
         {
             try
             {
-                CreateScene();
+                string skip = Environment.GetEnvironmentVariable("QH_SKIP") ?? "";
+                CreateScene(skip.Contains("app"));
                 ConfigurePlayer();
-                ConfigureXR();
-                ConfigureMeta();
-                IncludeShaders();
+                if (!skip.Contains("xr")) ConfigureXR();
+                if (!skip.Contains("meta")) ConfigureMeta();
+                // IncludeShaders() removed: always-included shader entries break unity_builtin_extra write; Resources shader is included anyway
                 AssetDatabase.SaveAssets();
 
                 Directory.CreateDirectory(Path.GetDirectoryName(OutputPath));
@@ -54,12 +55,12 @@ namespace QuestHeight.Editor
             }
         }
 
-        static void CreateScene()
+        static void CreateScene(bool empty)
         {
             Directory.CreateDirectory("Assets/Scenes");
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var go = new GameObject("QuestHeightApp");
-            go.AddComponent<HeightApp>();
+            if (!empty) go.AddComponent<HeightApp>();
             EditorSceneManager.SaveScene(scene, ScenePath);
         }
 
@@ -131,7 +132,7 @@ namespace QuestHeight.Editor
             var gs = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>("ProjectSettings/GraphicsSettings.asset");
             var so = new SerializedObject(gs);
             var list = so.FindProperty("m_AlwaysIncludedShaders");
-            foreach (string name in new[] { "GUI/Text Shader", "QuestHeight/VertexColor" })
+            foreach (string name in new[] { "QuestHeight/VertexColor" })
             {
                 Shader sh = Shader.Find(name);
                 if (sh == null) { Debug.LogWarning("[QuestHeight] Shader not found: " + name); continue; }

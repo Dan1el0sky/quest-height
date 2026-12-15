@@ -197,7 +197,7 @@ namespace QuestHeight
             if (_medium == null) _medium = Resources.Load<Font>("Fonts/Geist-Medium");
             if (_mono == null) _mono = Resources.Load<Font>("Fonts/GeistMono-Regular");
             Font f = face == Face.Medium ? _medium : face == Face.Mono ? _mono : _regular;
-            if (f == null) f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (f == null) Debug.LogError("QuestHeight: font missing in Resources/Fonts");
 
             _go = new GameObject(name);
             _go.transform.SetParent(parent, false);
