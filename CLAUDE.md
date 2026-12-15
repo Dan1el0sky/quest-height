@@ -11,29 +11,40 @@ A Unity app for the Meta Quest 3, sideloaded as an APK. It measures the user's h
 Stack: Unity 6000.3.30f1, Meta XR Core SDK 210.0.0 (scoped registry npm.developer.oculus.com), OpenXR, built-in render pipeline, Vulkan, IL2CPP ARM64.
 
 ## State
-All code is written and **never compiled**. The previous session ran in a Linux container with no Unity license, so nothing was built or tested on a headset. Expect compile errors. Your first job is to get it compiling, then build the APK.
+The project **compiles and builds an APK** (built in a Linux container, Unity 6000.3.30f1). The user installed it on a Quest 3 and it launches. Behaviour on the headset is still being tuned. Latest changes are untested on a headset:
+- OpenXR features are enabled in `BuildScript.ConfigureXR` (Meta XR Feature plus Touch controller profiles). Before this the app hung on the Quest loading dots. Color space is Linear (the Meta SDK requires it) and `VertexColor.shader` converts vertex colours with `GammaToLinearSpace`.
+- "Flat" is **calibrated**, not assumed. The floor step measures the controller's resting orientation (`HoldDetector.MeanUp`), and the head step guides the controller back to that orientation (`FlatUp`). The floor step does not judge tilt. Stillness is measured over a 0.3 s window.
+- The panel is centred between the eyes (midpoint of the left and right eye anchors). The mirror is re-placed in front of the user after a re-centre (`OVRManager.display.RecenteredPose`) or when it ends up behind or far away.
+- A small debug line on the panel shows pitch, roll, speed and state. Keep it until the hold logic is confirmed on the headset.
+- `Tests/LogicTests.cs` and `Tests/Shim.cs` are 25 logic tests for `HoldDetector` and `HeightMath` that run outside Unity against a Vector3/Quaternion shim. Compile them with Unity's bundled csc or any C# compiler together with `Assets/Scripts/HoldDetector.cs` and `HeightMath.cs`.
 
-## First steps
-1. Confirm Unity 6000.3.30f1 is installed (Mac: `/Applications/Unity/Hub/Editor/6000.3.30f1/Unity.app/Contents/MacOS/Unity`) with Android Build Support, OpenJDK, and SDK and NDK tools. The user uses the free Personal license, activated through Unity Hub. Never ask for their Unity password.
+Known issues to check on the device (user feedback, newest first):
+- Countdown did not start with the controller on the floor, and tilt was not detected (v3 is the fix, unverified).
+- Mirror and the reflected figure ended up in different places, and after a re-centre the mirror was behind the user.
+- Hint panel was centred on the left eye.
+- No app icon yet verified in the Library (an icon is set from `Assets/Icons/AppIcon.png`).
+
+## First steps (Mac with the headset attached)
+1. Confirm Unity 6000.3.30f1 is installed (Mac: `/Applications/Unity/Hub/Editor/6000.3.30f1/Unity.app/Contents/MacOS/Unity`) with Android Build Support, OpenJDK, and SDK and NDK tools. Free Personal license, activated through Unity Hub. Never ask for their Unity password.
 2. Build from the command line:
    ```
    <Unity path> -batchmode -nographics -quit -projectPath . \
      -executeMethod QuestHeight.Editor.BuildScript.Build -logFile build.log
    ```
-   The first run imports packages and may need several tries. Read `build.log`, fix errors, repeat. Output: `Builds/QuestHeight.apk` (git-ignored).
-3. Report the APK path and how to sideload it (below).
+   Output: `Builds/QuestHeight.apk` (git-ignored). Install with `adb install -r Builds/QuestHeight.apk`, read the device with `adb logcat -d | grep -iE "unity|openxr|questheight"`.
+3. Test on the headset, read the debug line, fix, rebuild.
 
-## Likely trouble spots
-- `Assets/Editor/BuildScript.cs`: XR Management and OpenXR APIs were written from memory. The OpenXR feature names (Meta XR Feature, Touch controller profiles) may need adjusting. The Meta SDK has an Project Setup tool (Edit > Project Settings > Meta XR) that lists required fixes.
-- The Meta package assembly `Oculus.VR` references URP, TextMeshPro, Input System and XR Hands. `Packages/manifest.json` adds ugui and inputsystem. Add more packages if the compiler asks.
-- Passthrough: `OVRManager.isInsightPassthroughEnabled` plus `OVRPassthroughLayer`, set up at runtime in `HeightApp.BuildRig`. The Android manifest needs the passthrough feature, which `OVRProjectConfig` sets in `BuildScript.ConfigureMeta`.
-- Text uses legacy `TextMesh` with Geist fonts. The size formula (`em = fontSize * characterSize * 0.1`) in `Gfx.cs` was never verified on a device. Tune if text looks wrong.
-- The tilt and "buttons up" logic assume the controller's local +Y axis is the buttons side.
+## Build pitfalls already solved
+- Do not add entries to `m_AlwaysIncludedShaders` in `ProjectSettings/GraphicsSettings.asset`. It broke the `unity_builtin_extra` write. The shader and fonts live in `Assets/Resources` (keep `Fonts/` and `Shaders/` directly under it).
+- `Assets/Plugins/Android/launcherTemplate.gradle` sets `pickFirsts` for `libopenxr_loader.so`. Three copies collide otherwise.
+- The manifest lists the built-in `com.unity.modules.*` packages explicitly. Without them the compile fails.
+- Gradle downloads can return 429 from Maven Central behind a shared proxy. Rerun, the cache keeps progress. On a Mac this should not happen.
+- `ConfigureXR` calls `FeatureHelpers.RefreshFeatures` first. In batch mode the OpenXR feature list is empty otherwise, and the build now fails with a clear error if the Meta feature is not found.
 
 ## Requirements the user set (keep them)
 - Height is purely vertical: head Y minus floor Y. Horizontal offset between the two readings is ignored, and the ground is assumed level.
 - The controller's tracked point sits inside the body. The offset cancels because both readings use the same orientation, so no correction is applied.
-- Tilt guidance always points toward 0 degrees. The countdown starts under the limit, and it resets if the controller moves or the tilt changes by more than 1.5 degrees (`HoldDetector`).
+- Tilt guidance always points toward 0 degrees (the calibrated flat orientation). The countdown starts under 8 degrees, and it resets if the controller moves or the tilt changes by more than about 3 degrees (`HoldDetector`).
 - Tilt feedback uses two bars (front/back, left/right), not a 3D model.
 - Hold time is short (1.5 s). Audio and haptic confirmation play on each save, because the user cannot see the panel with the controller on their head.
 - Mirror: a virtual, very light, mostly transparent pane so passthrough stays visible. It shows a reflected figure where tracked parts (head, hands) are solid and estimated parts (neck, shoulders, torso, arms, legs) are dashed and dim, a ruler along the edge, and the height line. Do not make it heavy or opaque.

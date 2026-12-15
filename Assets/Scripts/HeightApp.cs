@@ -26,6 +26,9 @@ namespace QuestHeight
         float _ringAlpha;
         int _frames;
         bool _originReapplied;
+        int _recenterFrames;
+        float _farTimer;
+        Vector3 _floorUp = Vector3.up;
 
         void Awake()
         {
@@ -33,6 +36,7 @@ namespace QuestHeight
             QualitySettings.vSyncCount = 0;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             BuildRig();
+            if (OVRManager.display != null) OVRManager.display.RecenteredPose += OnRecentered;
             _panel = new PanelView(transform);
             _mirror = new MirrorView(transform);
             _ring = new DynamicLayer(transform, "ControllerRing", 5);
@@ -42,6 +46,8 @@ namespace QuestHeight
             _tone1 = MakeTone(new[] { 740f }, 0.10f);
             _tone2 = MakeTone(new[] { 880f, 1320f }, 0.10f);
         }
+
+        void OnDestroy() { if (OVRManager.display != null) OVRManager.display.RecenteredPose -= OnRecentered; }
 
         void BuildRig()
         {
@@ -77,6 +83,15 @@ namespace QuestHeight
             return _rig.trackingSpace.rotation * OVRInput.GetLocalControllerRotation(c);
         }
 
+        // Midpoint between the two eyes. The centre-eye anchor can sit on one eye on some setups.
+        Vector3 EyeCentre()
+        {
+            var l = _rig.leftEyeAnchor; var r = _rig.rightEyeAnchor;
+            if (l != null && r != null && (l.position - r.position).sqrMagnitude > 0.0009f)
+                return (l.position + r.position) * 0.5f;
+            return _rig.centerEyeAnchor.position;
+        }
+
         // ---- Frame ---------------------------------------------------------------------------
 
         void LateUpdate()
@@ -91,7 +106,7 @@ namespace QuestHeight
                 _originReapplied = true;
             }
 
-            Vector3 head = _rig.centerEyeAnchor.position;
+            Vector3 head = EyeCentre();
             Quaternion headRot = _rig.centerEyeAnchor.rotation;
             Vector3 handPos = Pos(_hand);
             Quaternion handRot = Rot(_hand);
@@ -113,12 +128,28 @@ namespace QuestHeight
             // Mirror
             bool showMirror = _phase != Phase.Intro;
             _mirrorFade = Ease.Follow(_mirrorFade, showMirror ? 1f : 0f, 0.35f, dt);
-            if (!_mirror.Placed && _frames > 20) _mirror.Place(head, headRot, 0f);
+            KeepMirrorInFront(head, headRot, dt);
             DrawMirror(head, headRot, handPos);
 
             // Ring around the controller
             DrawControllerRing(head, handPos, dt);
         }
+
+        // Puts the mirror in front of the user again after a re-centre, or when it ends up behind
+        // or far from them. Waits half a second so a quick head turn does not move it.
+        void KeepMirrorInFront(Vector3 head, Quaternion headRot, float dt)
+        {
+            if (!_mirror.Placed) { if (_frames > 20) _mirror.Place(head, headRot, 0f); return; }
+            if (_recenterFrames > 0 && --_recenterFrames == 0) { _mirror.Place(head, headRot, 0f); _farTimer = 0f; return; }
+            Vector3 d = _mirror.Center - head; d.y = 0f;
+            float dist = d.magnitude;
+            Vector3 fwd = _mirror.Forward;
+            bool bad = dist < 0.5f || dist > 3.2f || Vector3.Dot(d.normalized, fwd) < 0.5f;
+            _farTimer = bad ? _farTimer + dt : 0f;
+            if (_farTimer > 0.5f) { _mirror.Place(head, headRot, 0f); _farTimer = 0f; }
+        }
+
+        void OnRecentered() { _recenterFrames = 4; }
 
         void UpdateIntro()
         {
@@ -133,15 +164,17 @@ namespace QuestHeight
             _floorSaved = false; _savedTimer = -1f; _note = "";
             _hold.Reset();
             ConfigureHold(false);
-            var h = _rig.centerEyeAnchor;
-            _mirror.Place(h.position, h.rotation, 0f);
+            _mirror.Place(EyeCentre(), _rig.centerEyeAnchor.rotation, 0f);
         }
 
         void ConfigureHold(bool head)
         {
             _hold.MaxSpeed = head ? 0.05f : 0.03f;
             _hold.MaxRange = head ? 0.03f : 0.015f;
-            _hold.MaxTiltDeg = head ? 10f : 8f;
+            _hold.MaxTiltDeg = 8f;
+            _hold.TiltChangeDeg = head ? 3f : 2.5f;
+            _hold.RequireFlat = head;              // the floor does the levelling on the floor step
+            _hold.FlatUp = _floorUp;
         }
 
         string UpdateFloor(float dt, Vector3 head, Vector3 pos, Quaternion rot, bool tracked)
@@ -163,7 +196,7 @@ namespace QuestHeight
             _hold.Update(dt, pos, rot, tracked);
             if (_hold.Completed)
             {
-                _floorY = _hold.Value; _floorSaved = true; _savedTimer = 0f;
+                _floorY = _hold.Value; _floorUp = _hold.MeanUp; _floorSaved = true; _savedTimer = 0f;
                 Confirm(_tone1);
             }
             return null;
@@ -218,6 +251,7 @@ namespace QuestHeight
             s.TiltLeftRight = _hold.TiltLeftRight;
             s.TiltTolerance = _hold.MaxTiltDeg;
             s.Progress = _hold.Progress01;
+            s.Debug = string.Format("pitch {0:0.0}  roll {1:0.0}  speed {2:0.0} cm/s  {3}", _hold.TiltFrontBack, _hold.TiltLeftRight, Mathf.Min(_hold.Speed, 99f) * 100f, _hold.Reason);
             s.Saved = _savedTimer >= 0f;
             switch (_phase)
             {
@@ -230,13 +264,13 @@ namespace QuestHeight
                 case Phase.Floor:
                     s.StepLabel = "Step 1 of 2";
                     s.Title = "Place the controller\nflat on the floor";
-                    s.ShowGauge = true; s.StepNumber = 1;
+                    s.ShowGauge = true; s.ShowBars = false; s.StepNumber = 1;
                     s.Hint = s.Saved ? "Saved" : (gateHint ?? HintFor());
                     break;
                 case Phase.Head:
                     s.StepLabel = "Step 2 of 2";
                     s.Title = "Hold it flat on\ntop of your head";
-                    s.ShowGauge = true; s.StepNumber = 2;
+                    s.ShowGauge = true; s.ShowBars = true; s.StepNumber = 2;
                     s.Hint = s.Saved ? "Saved" : (gateHint ?? HintFor());
                     s.Note = s.Saved ? "" : _note;
                     break;

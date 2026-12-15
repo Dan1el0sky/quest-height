@@ -8,7 +8,7 @@ Output: Builds/QuestHeight.apk
 
 ## Build status
 
-Branch `first-working-build`: the Unity project builds a Quest 3 APK in batch mode (Unity 6000.3.30f1, Linux).
+Branch `first-working-build`: builds a Quest 3 APK in batch mode (Unity 6000.3.30f1). Installs and launches on a Quest 3. Hold logic and mirror are being tuned on the headset. See CLAUDE.md.
 Not yet tested on a headset. Notes for building:
 
 - Do not add entries to `m_AlwaysIncludedShaders` in GraphicsSettings: it broke the `unity_builtin_extra` write.

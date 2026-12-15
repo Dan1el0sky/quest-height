@@ -74,11 +74,42 @@ namespace QuestHeight.Editor
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel29;
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
-            PlayerSettings.colorSpace = ColorSpace.Gamma;
+            PlayerSettings.colorSpace = ColorSpace.Linear; // Meta XR SDK with OpenXR requires Linear
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
             EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
+            SetIcon(android);
+        }
+
+        static void SetIcon(NamedBuildTarget target)
+        {
+            const string path = "Assets/Icons/AppIcon.png";
+            AssetDatabase.ImportAsset(path);
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (tex == null) { Debug.LogWarning("[QuestHeight] Icon missing: " + path); return; }
+            int na = PlayerSettings.GetIcons(target, UnityEditor.IconKind.Application).Length;
+            if (na > 0)
+            {
+                var arr = new Texture2D[na];
+                for (int i = 0; i < na; i++) arr[i] = tex;
+                PlayerSettings.SetIcons(target, arr, UnityEditor.IconKind.Application);
+            }
+            foreach (var kind in new[] { UnityEditor.Android.AndroidPlatformIconKind.Legacy,
+                                         UnityEditor.Android.AndroidPlatformIconKind.Round,
+                                         UnityEditor.Android.AndroidPlatformIconKind.Adaptive })
+            {
+                var icons = PlayerSettings.GetPlatformIcons(target, kind);
+                foreach (var icon in icons)
+                {
+                    int layers = icon.GetTextures().Length;
+                    var t = new Texture2D[layers];
+                    for (int i = 0; i < layers; i++) t[i] = tex;
+                    icon.SetTextures(t);
+                }
+                PlayerSettings.SetPlatformIcons(target, kind, icons);
+            }
+            Debug.Log("[QuestHeight] App icon set");
         }
 
         static void ConfigureXR()
@@ -101,17 +132,21 @@ namespace QuestHeight.Editor
             XRPackageMetadataStore.AssignLoader(manager, "UnityEngine.XR.OpenXR.OpenXRLoader", group);
             EditorUtility.SetDirty(perBuild);
 
-            // OpenXR features: Meta's feature plus the Touch controller profiles.
+            // OpenXR features. In batch mode the feature list starts empty, so refresh it first.
+            UnityEditor.XR.OpenXR.Features.FeatureHelpers.RefreshFeatures(group);
             var settings = OpenXRSettings.GetSettingsForBuildTargetGroup(group);
+            var wanted = new HashSet<string> {
+                "MetaXRFeature", "OculusTouchControllerProfile",
+                "MetaQuestTouchProControllerProfile", "MetaQuestTouchPlusControllerProfile" };
+            int enabledCount = 0; bool meta = false;
             foreach (OpenXRFeature f in settings.GetFeatures<OpenXRFeature>())
             {
-                string n = f.name ?? "";
-                bool want = n.Contains("MetaXRFeature") || n.Contains("Meta XR Feature")
-                    || n.Contains("OculusTouchControllerProfile") || n.Contains("MetaQuestTouchPlusControllerProfile")
-                    || n.Contains("MetaQuestTouchProControllerProfile");
-                if (want) { f.enabled = true; EditorUtility.SetDirty(f); }
-                Debug.Log("[QuestHeight] OpenXR feature " + n + " enabled=" + f.enabled);
+                string tn = f.GetType().Name;
+                if (wanted.Contains(tn)) { f.enabled = true; EditorUtility.SetDirty(f); enabledCount++; if (tn == "MetaXRFeature") meta = true; }
+                Debug.Log("[QuestHeight] OpenXR feature " + tn + " enabled=" + f.enabled);
             }
+            if (!meta) throw new Exception("MetaXRFeature not found or not enabled; the app would hang on the loading screen");
+            Debug.Log("[QuestHeight] OpenXR features enabled: " + enabledCount);
             EditorUtility.SetDirty(settings);
         }
 

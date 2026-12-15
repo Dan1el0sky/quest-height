@@ -8,7 +8,9 @@ namespace QuestHeight
     {
         public Phase Phase;
         public string StepLabel, Title, Hint, Note;
-        public bool ShowGauge;          // tilt bars and ring
+        public bool ShowGauge;          // progress ring
+        public bool ShowBars;           // tilt bars (head step only)
+        public string Debug;
         public int StepNumber;
         public float Progress;          // 0..1
         public bool Saved;
@@ -24,7 +26,7 @@ namespace QuestHeight
         const float BarLen = 0.30f, BarRange = 20f;
         readonly Transform _root;
         readonly DynamicLayer _shapes;
-        readonly Label _step, _title, _hint, _note, _ringNum, _fig, _unit, _feet, _key, _keyText, _lblFB, _lblLR;
+        readonly Label _step, _title, _hint, _note, _ringNum, _dbg, _fig, _unit, _feet, _key, _keyText, _lblFB, _lblLR;
         Vector3 _pos;
         float _yaw, _yawVel, _y;
         bool _placed;
@@ -43,6 +45,8 @@ namespace QuestHeight
             _hint = new Label(_root, "Hint", Theme.FontBody, Label.Face.Regular, TextAnchor.UpperLeft);
             _note = new Label(_root, "Note", Theme.FontBody, Label.Face.Regular, TextAnchor.UpperLeft);
             _ringNum = new Label(_root, "RingNum", Theme.FontTitle, Label.Face.Medium, TextAnchor.MiddleCenter);
+            _dbg = new Label(_root, "Debug", Theme.FontLabel, Label.Face.Mono, TextAnchor.LowerLeft);
+            _dbg.SetColor(Theme.TextMuted);
             _fig = new Label(_root, "Figure", Theme.FontFigure, Label.Face.Medium, TextAnchor.LowerLeft);
             _unit = new Label(_root, "Unit", Theme.FontTitle, Label.Face.Regular, TextAnchor.LowerLeft);
             _feet = new Label(_root, "Feet", Theme.FontTitle, Label.Face.Regular, TextAnchor.UpperLeft);
@@ -76,7 +80,7 @@ namespace QuestHeight
             }
             _yaw = Mathf.SmoothDampAngle(_yaw, targetYaw, ref _yawVel, 0.45f, 200f, dt);
             _y = Ease.Follow(_y, head.y - 0.28f, 0.35f, dt);
-            Vector3 dir = Quaternion.Euler(0f, _yaw - 22f, 0f) * Vector3.forward;
+            Vector3 dir = Quaternion.Euler(0f, _yaw, 0f) * Vector3.forward;
             _pos = new Vector3(head.x + dir.x * 0.95f, Mathf.Max(_y, 0.55f), head.z + dir.z * 0.95f);
             Vector3 toward = _pos - new Vector3(head.x, _pos.y, head.z);
             Quaternion rot = Quaternion.LookRotation(toward, Vector3.up) * Quaternion.Euler(12f, 0f, 0f);
@@ -109,7 +113,10 @@ namespace QuestHeight
             _ringNum.SetActive(s.ShowGauge);
             _fig.SetActive(result); _unit.SetActive(result); _feet.SetActive(result);
             _key.SetActive(result); _keyText.SetActive(result);
-            _lblFB.SetActive(s.ShowGauge); _lblLR.SetActive(s.ShowGauge);
+            _lblFB.SetActive(s.ShowGauge && s.ShowBars); _lblLR.SetActive(s.ShowGauge && s.ShowBars);
+            bool dbgOn = !string.IsNullOrEmpty(s.Debug) && s.ShowGauge;
+            _dbg.SetActive(dbgOn);
+            if (dbgOn) { _dbg.SetText(s.Debug); _dbg.PlaceLocal(new Vector3(X0, -0.172f + rise, 0f)); _dbg.SetAlpha(a); }
 
             if (!result) Place(_hint, new Vector3(X0, 0.020f + rise, 0f), s.Hint, a);
             if (!string.IsNullOrEmpty(s.Note))
@@ -117,11 +124,14 @@ namespace QuestHeight
 
             if (s.ShowGauge)
             {
-                DrawBar(-0.088f, s.TiltFrontBack, s.TiltTolerance, a, s.Reason);
-                DrawBar(-0.128f, s.TiltLeftRight, s.TiltTolerance, a, s.Reason);
-                _lblFB.PlaceLocal(new Vector3(X0 + BarLen + 0.016f, -0.088f + rise, 0f));
-                _lblLR.PlaceLocal(new Vector3(X0 + BarLen + 0.016f, -0.128f + rise, 0f));
-                _lblFB.SetAlpha(a); _lblLR.SetAlpha(a);
+                if (s.ShowBars)
+                {
+                    DrawBar(-0.088f, s.TiltFrontBack, s.TiltTolerance, a, s.Reason);
+                    DrawBar(-0.128f, s.TiltLeftRight, s.TiltTolerance, a, s.Reason);
+                    _lblFB.PlaceLocal(new Vector3(X0 + BarLen + 0.016f, -0.088f + rise, 0f));
+                    _lblLR.PlaceLocal(new Vector3(X0 + BarLen + 0.016f, -0.128f + rise, 0f));
+                    _lblFB.SetAlpha(a); _lblLR.SetAlpha(a);
+                }
                 DrawRing(new Vector2(0.245f, 0.020f), s, a);
                 _ringNum.SetText(s.StepNumber.ToString());
                 _ringNum.PlaceLocal(new Vector3(0.245f, 0.020f + rise, 0f));

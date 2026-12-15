@@ -25,6 +25,8 @@ namespace QuestHeight
         bool _yawSet;
 
         public bool Placed { get; private set; }
+        public Vector3 Center { get { return _m; } }
+        public Vector3 Forward { get { return _f; } }
 
         public MirrorView(Transform appRoot)
         {

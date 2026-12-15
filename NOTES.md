@@ -96,3 +96,9 @@ USER PREFS: no fixed waits (use background + notifications), don't use their nam
 - 16:26:15 user extended stop to 16:50. Gradle now fails: 3x libopenxr_loader.so duplicates -> adding Assets/Plugins/Android/launcherTemplate.gradle with pickFirsts
 - 16:27:11 APK BUILT QuestHeight/Builds/QuestHeight.apk 43.6MB (fix: GraphicsSettings reset + launcherTemplate pickFirst). verifying
 - 16:27:22 APK verified (manifest ok, OpenXR+OVR libs, debug-signed) and SENT to user. Repo quest-height NOT yet synced with fixes (manifest modules, Gfx.cs, BuildScript, GraphicsSettings reset, Assets/Plugins/Android/launcherTemplate.gradle, ~/.gradle/gradle.properties proxy). Stopped.
+- 18:07:41 USER REPORT: app installs but stuck on Quest loading dots. Cause found: OpenXR Android features:[] (none enabled). Fix: FeatureHelpers.RefreshFeatures + enable MetaXRFeature+controller profiles by type name. Also adding app icon.
+- 18:11:51 Found: Resources nested in Resources.bak (fonts/shader unloadable) -> fixed; MetaXRFeature now enabled, requires Linear colorspace -> set Linear + shader GammaToLinear. Rebuilding (qh-final9..11 reused names)
+- 18:17:42 v2 APK built+sent (OpenXR features enabled, Linear, icon, Resources path fixed). Repo not yet updated.
+- 18:21:34 USER FEEDBACK 3: mirror pane and humanoid figure end up in different places. Likely same root cause as recentre (pane fixed in world, figure reflected from live tracked body). Need to know if also without recentre.
+- 18:28:21 logic tests updated for calibrated-flat design: 25/25 pass (pose offset 40deg, jitter, glitch, tilt change). Building v3 (buildloop runs 9-11).
+- 18:32:37 v3 APK built (25/25 logic tests) and SENT. Awaiting user feedback. Repo/release not yet updated with v2/v3.
